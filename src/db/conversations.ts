@@ -63,9 +63,12 @@ export function getConversation(
     | { id: string; title: string | null }
     | undefined;
   if (!conv) return null;
+  // Order by the implicit rowid (monotonic insertion order) so messages appended
+  // within the same millisecond stay in insertion order — created_at has only
+  // millisecond resolution and the TEXT uuid id is not monotonic.
   const rows = db
     .prepare(
-      "SELECT id, role, content, citations, created_at AS createdAt FROM messages WHERE conversation_id = ? ORDER BY created_at, id"
+      "SELECT id, role, content, citations, created_at AS createdAt FROM messages WHERE conversation_id = ? ORDER BY rowid"
     )
     .all(id) as {
     id: string;
