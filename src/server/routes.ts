@@ -1,8 +1,17 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import type Database from "better-sqlite3";
 import { handleAsk } from "./ask.js";
 import { handlePath } from "./path.js";
 import { config } from "../config.js";
+
+async function readJson(c: Context): Promise<Record<string, unknown> | null> {
+  try {
+    return (await c.req.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
 
 export interface BookInfo {
   id: number;
@@ -27,13 +36,17 @@ export function createApp(db: Database.Database): Hono {
   const app = new Hono();
 
   app.post("/api/ask", async (c) => {
-    const { question } = (await c.req.json()) as { question?: string };
+    const body = await readJson(c);
+    if (body === null) return c.json({ error: "invalid JSON body" }, 400);
+    const question = body.question as string | undefined;
     if (!question?.trim()) return c.json({ error: "question required" }, 400);
     return handleAsk(db, question.trim());
   });
 
   app.post("/api/path", async (c) => {
-    const { topic } = (await c.req.json()) as { topic?: string };
+    const body = await readJson(c);
+    if (body === null) return c.json({ error: "invalid JSON body" }, 400);
+    const topic = body.topic as string | undefined;
     if (!topic?.trim()) return c.json({ error: "topic required" }, 400);
     return c.json(await handlePath(db, topic.trim()));
   });
