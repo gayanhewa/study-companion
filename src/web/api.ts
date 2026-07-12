@@ -1,7 +1,14 @@
 export interface Citation { n: number; book: string; section: string; pages: string }
 export interface PathItem { book: string; section: string; pages: string; why: string }
 export interface BookInfo { id: number; title: string; chunks: number; sections: number; indexedAt: string }
-export interface Health { ollama: boolean; embedModel: boolean; genModel: boolean; books: number }
+export interface Health {
+  ollama: boolean;
+  embedModel: boolean;
+  genModel: boolean;
+  genModelName: string;
+  embedModelName: string;
+  books: number;
+}
 
 export async function askStream(
   question: string,

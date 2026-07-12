@@ -70,6 +70,8 @@ export function createApp(db: Database.Database): Hono {
       ollama: models.length > 0,
       embedModel: models.includes(config.embedModel),
       genModel: models.includes(config.genModel),
+      genModelName: config.genModel,
+      embedModelName: config.embedModel,
       books,
     });
   });

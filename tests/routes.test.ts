@@ -7,6 +7,7 @@ vi.mock("../src/ollama/embed.js", () => ({
 
 import { openDb } from "../src/db/schema.js";
 import { createApp } from "../src/server/routes.js";
+import { config } from "../src/config.js";
 
 describe("routes", () => {
   it("GET /api/library returns books array", async () => {
@@ -27,6 +28,15 @@ describe("routes", () => {
     const res = await app.request("/api/health");
     const json = (await res.json()) as { books: number };
     expect(json.books).toBe(0);
+  });
+
+  it("GET /api/health reports configured model names", async () => {
+    const db = openDb(":memory:", 4);
+    const app = createApp(db);
+    const res = await app.request("/api/health");
+    const json = (await res.json()) as { genModelName: string; embedModelName: string };
+    expect(json.genModelName).toBe(config.genModel);
+    expect(json.embedModelName).toBe(config.embedModel);
   });
 
   it("POST /api/ask with no body returns 400", async () => {
