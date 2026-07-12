@@ -1,3 +1,4 @@
+import "./index.css";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Ask } from "./screens/Ask.js";
