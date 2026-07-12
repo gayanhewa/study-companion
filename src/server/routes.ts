@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type Database from "better-sqlite3";
-import { handleAsk } from "./ask.js";
 import { handlePath } from "./path.js";
+import { registerConversationRoutes } from "./conversations.js";
 import { config } from "../config.js";
 
 async function readJson(c: Context): Promise<Record<string, unknown> | null> {
@@ -34,14 +34,6 @@ async function ollamaModels(): Promise<string[]> {
 
 export function createApp(db: Database.Database): Hono {
   const app = new Hono();
-
-  app.post("/api/ask", async (c) => {
-    const body = await readJson(c);
-    if (body === null) return c.json({ error: "invalid JSON body" }, 400);
-    const question = body.question as string | undefined;
-    if (!question?.trim()) return c.json({ error: "question required" }, 400);
-    return handleAsk(db, question.trim());
-  });
 
   app.post("/api/path", async (c) => {
     const body = await readJson(c);
@@ -75,6 +67,8 @@ export function createApp(db: Database.Database): Hono {
       books,
     });
   });
+
+  registerConversationRoutes(app, db);
 
   return app;
 }

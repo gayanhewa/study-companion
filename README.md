@@ -27,7 +27,7 @@ For UI development: `npm run server` in one terminal, `npm run dev:web` in anoth
 
 ## How it works
 - **Index:** each PDF → TOC-based sections → ~1000-token overlapping chunks → nomic embeddings in SQLite (`sqlite-vec` + FTS5).
-- **Ask:** your question is embedded, top chunks retrieved (vector + keyword, fused), and a local model answers using only those excerpts, with `[n]` citations to book/section/pages.
+- **Chat:** ask a question and get a grounded answer, then keep asking follow-ups in the same thread — each follow-up is rewritten into a standalone query using the conversation, re-searches your books, and cites the relevant pages. Start a new chat for a new topic; threads are saved (in `library.db`) and listed in the sidebar. Built with [assistant-ui](https://www.assistant-ui.com) + Tailwind.
 - **Reading Path:** a topic returns an ordered list of chapter/page ranges to read.
 
 ## Config
