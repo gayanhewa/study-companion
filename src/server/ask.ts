@@ -28,7 +28,11 @@ export function isWeakRetrieval(hits: Hit[], threshold: number): boolean {
   return !hits.some((h) => h.minDistance <= threshold);
 }
 
-export function buildAskPrompt(question: string, hits: Hit[]): ChatMessage[] {
+export function buildAskPrompt(
+  question: string,
+  hits: Hit[],
+  history: { role: "user" | "assistant"; content: string }[] = []
+): ChatMessage[] {
   const excerpts = hits
     .map(
       (h, i) =>
@@ -42,6 +46,7 @@ export function buildAskPrompt(question: string, hits: Hit[]): ChatMessage[] {
   const user = `Excerpts:\n\n${excerpts}\n\nQuestion: ${question}`;
   return [
     { role: "system", content: system },
+    ...history.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: user },
   ];
 }
