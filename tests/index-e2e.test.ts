@@ -2,7 +2,42 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
+import PDFDocument from "pdfkit";
 import { makeFixturePdf } from "./fixtures/make-fixture-pdf.js";
+
+// Writes a fixture PDF whose extracted text is genuinely different from
+// makeFixturePdf's, so a re-index at the same path produces different chunk
+// text at potentially-reused rowids. NOTE: pdfkit's outline.addItem() binds
+// each destination to whatever the *current* page is at call time; since both
+// addItem() calls here happen after both addPage() calls (matching
+// makeFixturePdf's own pattern), both outline entries resolve to page 2 —
+// meaning only page 2's text ever lands in a section/chunk. The distinguishing
+// term therefore has to differ on page 2 ("Raft" -> unique term below), not
+// page 1, to actually exercise the fix.
+function makeEditedFixturePdf(filePath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ autoFirstPage: false });
+    const out = fs.createWriteStream(filePath);
+    doc.pipe(out);
+    doc.addPage();
+    doc.fontSize(20).text("Chapter 8: Distributed Locks", 72, 72);
+    doc.fontSize(12).text(
+      "A fencing token prevents a stale lock holder from corrupting data. " +
+        "The lock service issues a monotonically increasing number.",
+      72,
+      120
+    );
+    doc.addPage();
+    doc.fontSize(20).text("Chapter 9: Consensus", 72, 72);
+    doc.fontSize(12).text("Quorumcertificates achieve agreement among nodes.", 72, 120);
+    const o = doc.outline;
+    o.addItem("Chapter 8: Distributed Locks");
+    o.addItem("Chapter 9: Consensus");
+    doc.end();
+    out.on("finish", () => resolve());
+    out.on("error", reject);
+  });
+}
 
 vi.mock("../src/ollama/embed.js", () => ({
   embedBatch: vi.fn(async (texts: string[]) =>
@@ -60,5 +95,56 @@ describe("indexBook", () => {
     expect(chunks.c).toBe(second.chunks);
     expect(embs.c).toBe(second.chunks);
     db.close();
+  });
+
+  it("clears stale FTS postings when re-indexing a book whose content changed", async () => {
+    // Appending raw bytes (as in the test above) changes the file hash but NOT
+    // the extracted text, since pdfjs-dist parses the PDF object graph, not
+    // trailing bytes after %%EOF — so it can't distinguish stale FTS postings
+    // from correct ones. Use a genuinely different fixture (unique term
+    // "quorumcertificates" swapped in for "raft") at the same path instead.
+    const editedPath = path.join(os.tmpdir(), `e2e-edited-${process.pid}.pdf`);
+    await makeFixturePdf(editedPath);
+
+    const db = openDb(":memory:", 4);
+    const first = await indexBook(db, editedPath);
+    expect(first.skipped).toBeUndefined();
+
+    // chunks_fts is an FTS5 external-content table (content='chunks',
+    // content_rowid='id'). It is not cleaned up by the books->chunks cascade,
+    // so if indexBook doesn't explicitly purge old postings, they survive in
+    // the FTS index after re-index and can be matched via reused rowids —
+    // returning search hits for content that no longer exists in the book.
+    await makeEditedFixturePdf(editedPath);
+    const second = await indexBook(db, editedPath);
+    expect(second.skipped).toBeUndefined();
+    expect(second.chunks).toBeGreaterThan(0);
+
+    // "raft" only ever appeared in the ORIGINAL content's indexed section
+    // (only page 2's text ends up chunked — see comment on
+    // makeEditedFixturePdf); the edited content replaces it with
+    // "quorumcertificates". If stale FTS rows from the first index survive
+    // the re-index, this MATCH still finds them.
+    const staleHits = db
+      .prepare("SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?")
+      .all("raft") as { rowid: number }[];
+    expect(staleHits).toEqual([]);
+
+    // Sanity check: the new term is indexed and searchable, and every hit's
+    // FTS-indexed text is consistent with the corresponding live chunk's text.
+    const freshHits = db
+      .prepare("SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?")
+      .all("quorumcertificates") as { rowid: number }[];
+    expect(freshHits.length).toBeGreaterThan(0);
+    for (const hit of freshHits) {
+      const live = db.prepare("SELECT text FROM chunks WHERE id = ?").get(hit.rowid) as
+        | { text: string }
+        | undefined;
+      expect(live).toBeDefined();
+      expect(live!.text.toLowerCase()).toContain("quorumcertificates");
+    }
+
+    db.close();
+    fs.rmSync(editedPath, { force: true });
   });
 });
