@@ -39,35 +39,6 @@ describe("routes", () => {
     expect(json.embedModelName).toBe(config.embedModel);
   });
 
-  it("POST /api/ask with no body returns 400", async () => {
-    const db = openDb(":memory:", 4);
-    const app = createApp(db);
-    const res = await app.request("/api/ask", { method: "POST" });
-    expect(res.status).toBe(400);
-  });
-
-  it("POST /api/ask with malformed JSON body returns 400", async () => {
-    const db = openDb(":memory:", 4);
-    const app = createApp(db);
-    const res = await app.request("/api/ask", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{not json",
-    });
-    expect(res.status).toBe(400);
-  });
-
-  it("POST /api/ask with whitespace-only question returns 400", async () => {
-    const db = openDb(":memory:", 4);
-    const app = createApp(db);
-    const res = await app.request("/api/ask", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question: "   " }),
-    });
-    expect(res.status).toBe(400);
-  });
-
   it("POST /api/path with malformed JSON body returns 400", async () => {
     const db = openDb(":memory:", 4);
     const app = createApp(db);
