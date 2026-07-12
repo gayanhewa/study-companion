@@ -73,21 +73,45 @@ export function useStudyRuntime(): {
         { id: aId, role: "assistant", content: "", citations: null },
       ]);
       setIsRunning(true);
+
+      // Tokens arrive far faster than the browser can paint. Buffer them and
+      // flush the accumulated text at most once per animation frame, so we
+      // create a new messages array ~60x/sec instead of once per token —
+      // that per-token churn is what caused the streaming flicker.
+      let buffer = "";
+      let frame: number | null = null;
+      const flush = () => {
+        frame = null;
+        if (!buffer) return;
+        const chunk = buffer;
+        buffer = "";
+        setMessages((prev) =>
+          prev.map((m) => (m.id === aId ? { ...m, content: m.content + chunk } : m))
+        );
+      };
+      const scheduleFlush = () => {
+        if (frame === null) frame = requestAnimationFrame(flush);
+      };
+
       try {
         await streamMessage(convId, question, {
           onSources: (c: Citation[]) =>
             setMessages((prev) => prev.map((m) => (m.id === aId ? { ...m, citations: c } : m))),
-          onToken: (t) =>
-            setMessages((prev) =>
-              prev.map((m) => (m.id === aId ? { ...m, content: m.content + t } : m))
-            ),
+          onToken: (t) => {
+            buffer += t;
+            scheduleFlush();
+          },
           onTitle: () => {
             void refreshThreads();
           },
         });
+        if (frame !== null) cancelAnimationFrame(frame);
+        flush(); // apply any tail tokens buffered after the last frame
       } catch (e) {
+        if (frame !== null) cancelAnimationFrame(frame);
+        flush();
         setMessages((prev) =>
-          prev.map((m) => (m.id === aId ? { ...m, content: `Error: ${(e as Error).message}` } : m))
+          prev.map((m) => (m.id === aId ? { ...m, content: `${m.content}\n\nError: ${(e as Error).message}` } : m))
         );
       } finally {
         setIsRunning(false);
