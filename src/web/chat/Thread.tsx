@@ -1,5 +1,10 @@
 import { ThreadPrimitive, MessagePrimitive, ComposerPrimitive, useMessage } from "@assistant-ui/react";
+import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import type { Citation } from "../api.js";
+
+const MarkdownText = () => (
+  <MarkdownTextPrimitive className="aui-markdown space-y-2 text-sm leading-relaxed" />
+);
 
 function Citations() {
   const citations = useMessage(
@@ -30,7 +35,7 @@ export function Thread() {
             ),
             AssistantMessage: () => (
               <MessagePrimitive.Root className="mr-auto max-w-[80%] rounded bg-gray-100 px-3 py-2">
-                <MessagePrimitive.Parts />
+                <MessagePrimitive.Parts components={{ Text: MarkdownText }} />
                 <Citations />
               </MessagePrimitive.Root>
             ),
