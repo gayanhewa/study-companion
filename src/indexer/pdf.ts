@@ -30,9 +30,15 @@ export async function extractPages(data: Uint8Array): Promise<Page[]> {
   return pages;
 }
 
+interface RawOutlineItem {
+  title?: string;
+  dest?: unknown;
+  items?: RawOutlineItem[];
+}
+
 export async function extractOutline(data: Uint8Array): Promise<OutlineEntry[]> {
   const doc = await getDocument({ data: data.slice(), useSystemFonts: true }).promise;
-  const raw = await doc.getOutline();
+  const raw = (await doc.getOutline()) as RawOutlineItem[] | null;
   if (!raw) return [];
   const out: OutlineEntry[] = [];
 
@@ -48,7 +54,7 @@ export async function extractOutline(data: Uint8Array): Promise<OutlineEntry[]> 
     }
   }
 
-  async function walk(items: any[], depth: number): Promise<void> {
+  async function walk(items: RawOutlineItem[], depth: number): Promise<void> {
     for (const item of items) {
       const page = await resolvePage(item.dest);
       if (page != null && item.title) {
