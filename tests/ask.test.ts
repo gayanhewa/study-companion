@@ -31,4 +31,11 @@ describe("citationsFrom", () => {
     const c = citationsFrom([hit({ startPage: 300, endPage: 300 })]);
     expect(c[0]).toMatchObject({ n: 1, book: "DDIA", pages: "p. 300" });
   });
+
+  it("formats a multi-page range with an en dash", () => {
+    const c = citationsFrom([hit({ startPage: 300, endPage: 305 })]);
+    expect(c[0]!.pages).toBe("pp. 300–305"); // U+2013 EN DASH, not hyphen
+    expect(c[0]!.pages).toContain("–");
+    expect(c[0]!.pages).not.toContain("-"); // ensure not a hyphen-minus
+  });
 });
