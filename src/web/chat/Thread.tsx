@@ -3,7 +3,7 @@ import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import type { Citation } from "../api.js";
 
 const MarkdownText = () => (
-  <MarkdownTextPrimitive className="aui-markdown space-y-2 text-sm leading-relaxed" />
+  <MarkdownTextPrimitive smooth className="aui-markdown space-y-2 text-sm leading-relaxed" />
 );
 
 function Citations() {
