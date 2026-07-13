@@ -18,12 +18,23 @@ import {
 } from "../api.js";
 import type { ThreadState } from "./threadContext.js";
 
-function convert(m: ConvMessage): ThreadMessageLike {
-  return {
-    role: m.role,
-    content: [{ type: "text", text: m.content }],
-    id: m.id,
-    metadata: { custom: { citations: m.citations ?? [] } },
+function makeConvert(runningId: string | null) {
+  return function convert(m: ConvMessage): ThreadMessageLike {
+    return {
+      role: m.role,
+      content: [{ type: "text", text: m.content }],
+      id: m.id,
+      // Mark the actively-streaming assistant message as "running" so
+      // assistant-ui's smooth reveal animates it character-by-character;
+      // everything else is "complete" and renders immediately.
+      status:
+        m.role === "assistant"
+          ? m.id === runningId
+            ? { type: "running" }
+            : { type: "complete", reason: "stop" }
+          : undefined,
+      metadata: { custom: { citations: m.citations ?? [] } },
+    };
   };
 }
 
@@ -35,6 +46,7 @@ export function useStudyRuntime(): {
   const [messages, setMessages] = useState<ConvMessage[]>([]);
   const [threads, setThreads] = useState<ConvSummary[]>([]);
   const [isRunning, setIsRunning] = useState(false);
+  const [runningId, setRunningId] = useState<string | null>(null);
 
   const refreshThreads = useCallback(async () => {
     const { conversations } = await listConversations();
@@ -73,47 +85,31 @@ export function useStudyRuntime(): {
         { id: aId, role: "assistant", content: "", citations: null },
       ]);
       setIsRunning(true);
+      setRunningId(aId);
 
-      // Tokens arrive far faster than the browser can paint. Buffer them and
-      // flush the accumulated text at most once per animation frame, so we
-      // create a new messages array ~60x/sec instead of once per token —
-      // that per-token churn is what caused the streaming flicker.
-      let buffer = "";
-      let frame: number | null = null;
-      const flush = () => {
-        frame = null;
-        if (!buffer) return;
-        const chunk = buffer;
-        buffer = "";
-        setMessages((prev) =>
-          prev.map((m) => (m.id === aId ? { ...m, content: m.content + chunk } : m))
-        );
-      };
-      const scheduleFlush = () => {
-        if (frame === null) frame = requestAnimationFrame(flush);
-      };
-
+      // Append each token as it arrives. assistant-ui's MarkdownTextPrimitive
+      // (smooth) reveals the growing text character-by-character as long as the
+      // message's status is "running" — which convertMessage sets for aId while
+      // it streams. Batching here would feed the smoother coarse chunks and make
+      // the reveal look steppy, so we update per token.
       try {
         await streamMessage(convId, question, {
           onSources: (c: Citation[]) =>
             setMessages((prev) => prev.map((m) => (m.id === aId ? { ...m, citations: c } : m))),
-          onToken: (t) => {
-            buffer += t;
-            scheduleFlush();
-          },
+          onToken: (t) =>
+            setMessages((prev) =>
+              prev.map((m) => (m.id === aId ? { ...m, content: m.content + t } : m))
+            ),
           onTitle: () => {
             void refreshThreads();
           },
         });
-        if (frame !== null) cancelAnimationFrame(frame);
-        flush(); // apply any tail tokens buffered after the last frame
       } catch (e) {
-        if (frame !== null) cancelAnimationFrame(frame);
-        flush();
         setMessages((prev) =>
           prev.map((m) => (m.id === aId ? { ...m, content: `${m.content}\n\nError: ${(e as Error).message}` } : m))
         );
       } finally {
+        setRunningId(null);
         setIsRunning(false);
         void refreshThreads();
       }
@@ -156,10 +152,12 @@ export function useStudyRuntime(): {
     [sendMessage]
   );
 
+  const convertMessage = useMemo(() => makeConvert(runningId), [runningId]);
+
   const runtime = useExternalStoreRuntime({
     messages,
     isRunning,
-    convertMessage: convert,
+    convertMessage,
     onNew,
   });
 
